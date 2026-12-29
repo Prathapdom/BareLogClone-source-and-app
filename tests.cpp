@@ -61,6 +61,37 @@ static void testMatcher() {
     REQUIRE(spans.size() == 2 && spans[0].first == 1 && spans[1].first == 4);
 }
 
+static void testRegex() {
+    // Pattern, text, and the expected first match ("-" for none). Matching is case-insensitive.
+    struct { const wchar_t *pattern, *text, *found; } cases[] = {
+        {L"error|warn", L"a WARN b", L"WARN"}, {L"^\\d{4}-\\d\\d", L"2026-12-29 x", L"2026-12"}, {L"^x", L"ax", L"-"}, {L"b$", L"ab", L"b"},
+        {L"a.*c", L"abcabc", L"abcabc"}, {L"a.*?c", L"abcabc", L"abc"}, {L"[^a-c ]+", L"abc xyz", L"xyz"}, {L"\\bcat\\b", L"concat cat", L"cat"},
+        {L"foo(?!bar)", L"foobar foo", L"foo"}, {L"^(?!.*debug).*$", L"some debug line", L"-"}, {L"foo(?=\\d)", L"fooa foo1", L"foo"}, {L"(\\w)\\1", L"hello", L"ll"},
+        {L"(a|ab)(c|bcd)", L"abcd", L"abcd"}, {L"[[:digit:]]+", L"id 42", L"42"}, {L"\\x41\\u0042", L"xab", L"ab"}, {L"(a*)*b", L"aaac", L"-"}, {L"a{2,3}", L"aaaa", L"aaa"}, {L"\\[x\\]", L"[x]", L"[x]"}};
+    for (auto& c : cases) {
+        auto m = Matcher::make(c.pattern, false, true);
+        std::wstring text = c.text, found = L"-";
+        std::vector<std::pair<size_t, size_t>> spans;
+        m->findAll(text, spans);
+        if (!spans.empty()) found = text.substr(spans[0].first, spans[0].second - spans[0].first);
+        if (!m->valid || found != c.found || m->matches(text) != (found != L"-")) std::wcerr << L"pattern " << c.pattern << L" found " << found << L"\n";
+        REQUIRE(m->valid && found == c.found && m->matches(text) == (found != L"-"));
+    }
+    for (const wchar_t* bad : {L"(", L")", L"[a", L"*a", L"a{2", L"a{3,1}", L"[b-a]", L"\\", L"\\1", L"(?<x>a)", L"((a{9999}){9999}){9999}"}) REQUIRE(!Matcher::make(bad, false, true)->valid);
+    REQUIRE(!Matcher::make(std::wstring(100000, L'('), false, true)->valid);
+    // These crashed or froze the app with std::regex. The numbers are generous: each takes a few milliseconds.
+    std::wstring longLine(100000, L'a');
+    ULONGLONG t = GetTickCount64();
+    for (const wchar_t* p : {L"(\\w|\\s)+done", L"(a+)+$b", L"((a*)*)*b", L"error.*timeout", L"(a+)+\\1b", L"(?=.*b)c", L"(a{0,1000}){0,9}b"}) {
+        auto m = Matcher::make(p, false, true);
+        std::vector<std::pair<size_t, size_t>> spans;
+        REQUIRE(m->valid && !m->matches(longLine));
+        m->findAll(longLine, spans);
+        REQUIRE(spans.empty());
+    }
+    REQUIRE(GetTickCount64() - t < 5000);
+}
+
 static void testLiveFile() {
     auto path = file(L"live.log");
     write(path, "first\r\nsecond ERROR\r\nthird");
@@ -185,7 +216,7 @@ int main() {
     CreateDirectoryW(tempDir.c_str(), nullptr);
     int rc = 0;
     try {
-        testEncodings(); testIndex(); testMatcher(); testLiveFile(); testUtf16AndForcedEncoding(); testLargeFile(); testSettings();
+        testEncodings(); testIndex(); testMatcher(); testRegex(); testLiveFile(); testUtf16AndForcedEncoding(); testLargeFile(); testSettings();
         std::cout << "PASS: " << checks << " engine/settings checks\n";
     } catch (const std::exception& e) { std::cerr << "FAIL: " << e.what() << "\n"; rc = 1; }
     for (auto n : {L"live.log", L"live.log.1", L"wide.log", L"ansi.log", L"large.log"}) DeleteFileW(file(n).c_str());

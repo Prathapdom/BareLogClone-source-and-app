@@ -20,10 +20,10 @@
 #include <cstring>
 #include <functional>
 #include <memory>
-#include <regex>
 #include <string>
 #include <thread>
 #include <vector>
+#include "saferegex.hpp"
 
 namespace logcore {
 
@@ -126,7 +126,7 @@ inline bool singleByteAnsi() { static int v = -1; if (v < 0) { CPINFO ci{}; v = 
 // (Boyer-Moore-Horspool over raw UTF-8 / single-byte ANSI) agrees exactly with the decoded path.
 class Matcher {
 public:
-    static constexpr size_t RegexLimit = 4096; // std::regex recursion depth guard
+    static constexpr size_t RegexLimit = 4096; // characters of a line that a regex looks at
     std::wstring pattern; bool matchCase = false, regex = false, valid = true;
     static std::shared_ptr<const Matcher> make(const std::wstring& pattern, bool matchCase, bool regex) {
         auto m = std::make_shared<Matcher>();
@@ -139,23 +139,14 @@ public:
     bool matches(const wchar_t* s, size_t n) const {
         if (!valid) return false;
         if (pattern.empty()) return true;
-        if (regex) { try { return std::regex_search(s, s + std::min(n, RegexLimit), re_); } catch (...) { return false; } }
+        if (regex) return re_.search(s, std::min(n, RegexLimit));
         return find(s, n, 0) != std::wstring::npos;
     }
     bool matches(const std::wstring& s) const { return matches(s.data(), s.size()); }
     // Appends [start, end) ranges of matches, at most `limit`.
     void findAll(const std::wstring& s, std::vector<std::pair<size_t, size_t>>& out, size_t limit = 512) const {
         if (!valid || pattern.empty()) return;
-        if (regex) {
-            try {
-                const wchar_t* b = s.data(); const wchar_t* e = b + std::min(s.size(), RegexLimit);
-                for (std::wcregex_iterator it(b, e, re_), end; it != end && out.size() < limit; ++it) {
-                    size_t pos = (size_t)it->position(), len = (size_t)it->length();
-                    if (len) out.push_back({pos, pos + len});
-                }
-            } catch (...) {}
-            return;
-        }
+        if (regex) { re_.findAll(s.data(), std::min(s.size(), RegexLimit), out, limit); return; }
         size_t pos = 0;
         while (out.size() < limit) {
             size_t hit = find(s.data(), s.size(), pos);
@@ -206,14 +197,10 @@ private:
     std::wstring needle_;
     std::string bytes_;
     size_t skip_[256]{};
-    std::wregex re_;
+    saferegex::Regex re_;
     void compile() {
         if (regex) {
-            try {
-                auto f = std::regex_constants::ECMAScript;
-                if (!matchCase) f |= std::regex_constants::icase;
-                re_.assign(pattern, f);
-            } catch (const std::regex_error&) { valid = false; }
+            try { re_ = saferegex::Regex(pattern, !matchCase); } catch (const std::exception&) { valid = false; }
             return;
         }
         ascii_ = std::all_of(pattern.begin(), pattern.end(), [](wchar_t c) { return c < 0x80; });
