@@ -104,6 +104,7 @@ What the script does:
 | File | Contents |
 | --- | --- |
 | `logcore.hpp` | Engine: file watching, line index, encodings, matcher, filter, find |
+| `saferegex.hpp` | Regular expression matcher with bounded stack and time |
 | `settings.hpp` | INI settings load/save |
 | `main.cpp` | Win32 UI |
 | `tests.cpp`, `ui-tests.cpp` | Test suites |
@@ -114,7 +115,7 @@ What the script does:
 ## Limits
 
 - Lines longer than 32,768 characters are shown truncated. Copying a line gives you up to 1 MiB of it.
-- Regular expressions are matched one line at a time. Patterns longer than 4,096 characters are rejected.
+- Regular expressions are matched one line at a time, on the first 4,096 characters of the line. If a pattern would need too much work on a line, that line counts as no match.
 - Files are polled rather than watched with change notifications. This is reliable on network shares and with writers that keep the file open, at the cost of up to 250 ms latency.
 
 ## License

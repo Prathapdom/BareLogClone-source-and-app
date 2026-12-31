@@ -35,6 +35,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1 -SkipTests # exe only
 | File | Role |
 | --- | --- |
 | `logcore.hpp` | Engine (namespace `logcore`). No UI code. |
+| `saferegex.hpp` | Regex engine with its own stack and a step budget (namespace `saferegex`). Included by `logcore.hpp`. |
 | `settings.hpp` | INI settings (namespace `settings`). Includes `logcore.hpp`. |
 | `main.cpp` | The whole UI, about 1,900 lines, one translation unit, organised by `// ----` section banners. |
 | `tests.cpp`, `ui-tests.cpp` | Test suites |
@@ -66,7 +67,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1 -SkipTests # exe only
 - **Encodings:** BOM detection, a UTF-16 heuristic without a BOM, a UTF-8 validity check, then the ANSI fallback. A per-tab forced encoding uses `setEncoding`.
 - **Matcher:** `Matcher::make(pattern, matchCase, regex)`.
   - Literal patterns use a Boyer-Moore-Horspool byte fast path for UTF-8 and single-byte ANSI.
-  - Regex uses `std::wregex` ECMAScript, capped at 4,096 characters.
+  - Regex uses `saferegex.hpp` (ECMAScript syntax) on the first 4,096 characters of a line. Do not go back to `std::wregex`: it recurses per character, so some patterns crashed the app or froze it.
   - Case-insensitive matching folds ASCII only.
 - **Filter:** `setFilter(matcher or nullptr)` scans incrementally into `filtered_`, a list of line numbers. It only scans complete lines.
 - **Find:** `find(from, forward, matcher, cancel)` blocks, so the UI runs it on the tab's `finder` thread.

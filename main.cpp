@@ -1412,7 +1412,7 @@ void execute(int cmd) {
     case CmdRestoreSession: S.restoreSession = !S.restoreSession; scheduleSave(); break;
     case CmdSettingsFolder: { std::wstring args = L"/select,\"" + gSettingsPath + L"\""; saveNow(); ShellExecuteW(gMain, nullptr, L"explorer.exe", args.c_str(), nullptr, SW_SHOWNORMAL); break; }
     case CmdAbout: {
-        std::wstring msg = L"BareLog 1.0\nA fast, native real-time log viewer for Windows.\n\nSettings and session are saved to:\n" + gSettingsPath;
+        std::wstring msg = L"BareLog 1.0.1\nA fast, native real-time log viewer for Windows.\n\nSettings and session are saved to:\n" + gSettingsPath;
         MessageBoxW(gMain, msg.c_str(), L"About BareLog", MB_OK | MB_ICONINFORMATION);
         break;
     }
